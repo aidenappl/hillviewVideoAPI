@@ -4,7 +4,7 @@
 # This provides the smallest container size.
 # And, since Go makes binaries, we don't need any toolchain in the final container.
 
-FROM golang:alpine as build
+FROM golang:1.26-alpine AS build
 COPY . /app
 WORKDIR /app
 # Flags reduce binary size.
@@ -15,7 +15,7 @@ WORKDIR /app
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build GOOS=linux GOARCH=amd64 go build -ldflags="-w -s" -o bin/compiled-binary *.go
 
 # Make sure to always use the same version of linux for building AND running!
-FROM alpine
+FROM alpine:3.24
 # Move the compiled binary file from the build container to the run container.
 COPY --from=build /app/bin/compiled-binary /app-binary
 # This environment variable is evaluated at runtime, not compiletime.

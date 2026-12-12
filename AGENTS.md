@@ -8,7 +8,7 @@ Served at `https://api.hillview.tv/video/v1.1` (NPM path routing on the shared `
 
 ## 2. Stack & dependencies
 
-- Go 1.26.9, `net/http` + `github.com/gorilla/mux`
+- Go 1.26.12, `net/http` + `github.com/gorilla/mux`
 - `github.com/Masterminds/squirrel` + `github.com/go-sql-driver/mysql` (MariaDB, no ORM)
 - `github.com/gorilla/handlers` for CORS — a legacy deviation from the estate standard (`rs/cors`); leave it unless doing a deliberate migration
 - `github.com/aidenappl/go-monitor` **v0.0.9** — telemetry to Monitor zone `hillview` (§6)
@@ -39,7 +39,7 @@ hillviewVideoAPI/
   tools/                 # helpers
   telemetry/             # Monitor client: Init, request middleware, failure recording, Go(), shutdown flush.
                          #   IDENTICAL in all five Hillview Go APIs — change it in all of them
-  Dockerfile             # golang:alpine build → alpine run
+  Dockerfile             # golang:1.26-alpine build → alpine:3.24 run
   Devfile.yaml           # dev CLI commands
   .github/workflows/push-to-registry.yml   # main → registry.appleby.cloud → Lattice redeploy
 ```
