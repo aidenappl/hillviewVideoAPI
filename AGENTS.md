@@ -11,7 +11,7 @@ Served at `https://api.hillview.tv/video/v1.1` (NPM path routing on the shared `
 - Go 1.26.12, `net/http` + `github.com/gorilla/mux`
 - `github.com/Masterminds/squirrel` + `github.com/go-sql-driver/mysql` (MariaDB, no ORM)
 - `github.com/gorilla/handlers` for CORS — a legacy deviation from the estate standard (`rs/cors`); leave it unless doing a deliberate migration
-- `github.com/aidenappl/go-monitor` **v0.0.9** — telemetry to Monitor zone `hillview` (§6)
+- `github.com/aidenappl/go-monitor` **v0.0.11** — telemetry to Monitor zone `hillview` (§6)
 - `github.com/aidenappl/go-keyring` v1.1.0 — optional secrets from Keyring (§4)
 - Also: AWS SDK v1 as the S3 client for the content store (OpenBucket, `CONTENT_S3_*`), Mux Video API (`mux/`, plain `net/http`, no SDK), SendGrid, golang-jwt v5
 
