@@ -23,6 +23,9 @@ jobs:
         uses: actions/setup-go@v7.0.0
         with:
           go-version-file: go.mod
+          # As in lattice-api: the Actions cache save hangs on the self-hosted
+          # lattice-worker runner (post step never finishes).
+          cache: false
 
       - name: gofmt
         run: |
