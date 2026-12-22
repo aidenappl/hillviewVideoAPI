@@ -8,6 +8,7 @@ import (
 
 	"github.com/hillview.tv/videoAPI/db"
 	"github.com/hillview.tv/videoAPI/mailer"
+	"github.com/hillview.tv/videoAPI/mailer/courier"
 	"github.com/hillview.tv/videoAPI/query"
 	"github.com/hillview.tv/videoAPI/responder"
 )
@@ -49,7 +50,7 @@ func HandlePostNewsletter(w http.ResponseWriter, r *http.Request) {
 
 	// Send confirmation email
 	_, err = mailer.SendTemplate(mailer.SendTemplateRequest{
-		TemplateID: "d-d9c9c4be63c74755b3512084c96e5da6",
+		TemplateID: courier.NewsletterTemplateID,
 		FromEmail:  "notifications@hillview.tv",
 		FromName:   "HillviewTV Notifications",
 		ToName:     *body.Email,
