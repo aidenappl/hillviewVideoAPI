@@ -69,6 +69,11 @@ dev check    # gofmt -w -s . && go vet ./... && go test ./...
 | `KEYRING_URL / KEYRING_ACCESS_KEY_ID / KEYRING_SECRET_ACCESS_KEY` | no | Keyring token `hillview-video-api`. `env` loads every secret granted to it once at startup (5s timeout); `getSecret` values prefer the environment, then Keyring. Unset or unreachable = environment only; `KEYRING_SOURCE=env` disables Keyring (tests) |
 | `PUBLIC_API_URL` | no | This API's public base url (default `https://api.hillview.tv/video/v1.1`); Mux fetches edited captions from `{PUBLIC_API_URL}/captions/{uuid}/en.vtt` |
 | `SENDGRID_API_KEY` | yes | Newsletter mail |
+| `MAIL_PROVIDER` | no | `sendgrid` (default), `courier`, or `both` (SendGrid delivers, Courier gets a shadow copy; see `mailer/sendridClient.go`) |
+| `COURIER_SENDGRID_URL` | no | Courier SendGrid-compat base, default `https://courier.appleby.cloud/compat/sendgrid` |
+| `HILLVIEW_COURIER_KEY` | with courier/both | Courier app `hillview` key (env or Keyring) |
+
+Newsletter unsubscribe (`mailer/globalUnsubscribe.go`) still calls SendGrid's global suppressions API in every mode: Courier's compat layer only covers `/v3/mail/send`.
 | `PORT` | no | Listen port (default 8000; Lattice sets 8001–8005) |
 | `HEALTH_CHECK_URL` | yes | healthchecks.io ping URL, hit once a minute |
 | `MONITOR_INGEST_URL` | no | Monitor ingest, `https://hillview-monitor-api.appleby.cloud/v1/events`. Unset = no telemetry |

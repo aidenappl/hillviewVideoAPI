@@ -30,9 +30,7 @@ func SendTemplate(req SendTemplateRequest) (*rest.Response, error) {
 	mailer.SetTemplateID(req.TemplateID)
 	mailer.Personalizations = append(mailer.Personalizations, personalizations)
 
-	client := GetSendgridClient()
-
-	response, err := client.Send(mailer)
+	response, err := send(mailer)
 	if err != nil {
 		return nil, fmt.Errorf("failed to send message: %w", err)
 	}
