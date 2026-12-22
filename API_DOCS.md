@@ -533,7 +533,7 @@ curl -X POST "https://api.example.com/video/v1.1/newsletter" \
 
 **Notes:**
 
-- The address is subscribed only when the link is opened (see below). The link is signed and works for 7 days; nothing is stored until then, so unconfirmed sign-ups simply expire.
+- The address is subscribed only when the button on the link's page is pressed (see below). The link is signed and works for 7 days; nothing is stored until then, so unconfirmed sign-ups simply expire.
 - The client IP is `X-Real-IP` (set by the proxy), else the socket peer; `X-Forwarded-For` is ignored for limits.
 - Limits are in memory per replica and reset on restart.
 
@@ -543,12 +543,17 @@ curl -X POST "https://api.example.com/video/v1.1/newsletter" \
 
 #### `GET /video/v1.1/newsletter/confirm?token=…`
 
-The link in the confirmation email. Subscribes the address (or re-subscribes an unsubscribed one), sends the welcome email, and redirects.
+The link in the confirmation email. It **never subscribes**: link scanners (Outlook Safe Links, Gmail and Apple prefetch) open every link. It checks the token and returns a small self-contained HTML page (no JS, no external assets; `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'`...) with a **Confirm subscription** button that POSTs the token below.
 
-**Responses:**
+- `200 OK` - The confirm page
+- `400 Bad Request` - Plain error page: the link is invalid or expired
+
+#### `POST /video/v1.1/newsletter/confirm`
+
+Form field `token` (`application/x-www-form-urlencoded`; a token in the query string is ignored). Subscribes the address (or re-subscribes an unsubscribed one), sends the welcome email, and redirects.
 
 - `303 See Other` - Subscribed; `Location` is `NEWSLETTER_CONFIRMED_URL` (default `https://hillview.tv/content?subscribed=1`)
-- `400 Bad Request` - Invalid or expired link
+- `400 Bad Request` - Error page: invalid or expired token
 
 ---
 
