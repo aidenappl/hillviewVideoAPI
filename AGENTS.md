@@ -68,6 +68,7 @@ dev check    # gofmt -w -s . && go vet ./... && go test ./...
 | `MUX_WEBHOOK_SECRET` | no (during migration) | Signing secret of the Mux webhook endpoint, for `mux.VerifyWebhook` — **from Keyring** (secret 134) unless set in the environment |
 | `KEYRING_URL / KEYRING_ACCESS_KEY_ID / KEYRING_SECRET_ACCESS_KEY` | no | Keyring token `hillview-video-api`. `env` loads every secret granted to it once at startup (5s timeout); `getSecret` values prefer the environment, then Keyring. Unset or unreachable = environment only; `KEYRING_SOURCE=env` disables Keyring (tests) |
 | `PUBLIC_API_URL` | no | This API's public base url (default `https://api.hillview.tv/video/v1.1`); Mux fetches edited captions from `{PUBLIC_API_URL}/captions/{uuid}/en.vtt` |
+| `NEWSLETTER_CONFIRMED_URL` | no | Where a newsletter confirm link redirects after subscribing (default `https://hillview.tv/content?subscribed=1`). Confirm links are `{PUBLIC_API_URL}/newsletter/confirm`, signed with a key derived from `JWT_SIGNING_KEY` (package `newsletter`, APL-998) |
 | `SENDGRID_API_KEY` | yes | Newsletter mail |
 | `MAIL_PROVIDER` | no | `sendgrid` (default), `courier`, or `both` (SendGrid delivers, Courier gets a shadow copy; see `mailer/sendridClient.go`) |
 | `COURIER_SENDGRID_URL` | no | Courier SendGrid-compat base, default `https://courier.appleby.cloud/compat/sendgrid` |

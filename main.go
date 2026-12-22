@@ -145,6 +145,8 @@ func main() {
 	r.HandleFunc("/download/{query}", routers.HandleDownloadVideo).Methods(http.MethodGet)
 	r.HandleFunc("/video/{query}", routers.HandleGetVideo).Methods(http.MethodGet)
 	r.HandleFunc("/newsletter", routers.HandlePostNewsletter).Methods(http.MethodPost)
+	r.HandleFunc("/newsletter/confirm", routers.HandleConfirmNewsletterPage).Methods(http.MethodGet)
+	r.HandleFunc("/newsletter/confirm", routers.HandleConfirmNewsletter).Methods(http.MethodPost)
 	r.HandleFunc("/newsletter/unsubscribe", routers.HandleUnsubscribeNewsletter).Methods(http.MethodPost)
 	r.HandleFunc("/spotlight", routers.HandleSpotlightList).Methods(http.MethodGet)
 
