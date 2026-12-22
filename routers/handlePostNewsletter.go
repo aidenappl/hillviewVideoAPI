@@ -38,6 +38,13 @@ var Newsletter = func() *newsletter.Service {
 		if err := query.ConfirmNewsletterSignup(db.DB, email); err != nil {
 			return err
 		}
+		// A confirmed sign-up is a fresh opt-in: lift an earlier newsletter unsubscribe in
+		// Courier so the welcome and later newsletters aren't suppressed (APL-1010).
+		if still, err := mailer.NewsletterResubscribe(email); err != nil {
+			log.Println("newsletter: resubscribe in Courier failed:", err)
+		} else if still != "" {
+			log.Println("newsletter: address still suppressed in Courier:", still)
+		}
 		_, err := mailer.SendTemplate(mailer.SendTemplateRequest{
 			TemplateID: courier.NewsletterTemplateID,
 			FromEmail:  "notifications@hillview.tv",
