@@ -82,7 +82,10 @@ with newlines kept, `action_button_url`, `email`), in Courier unsubscribe group 
 (Courier fills `{{unsubscribe}}` and List-Unsubscribe). Escape anything user-controlled put
 into `body` with `html.EscapeString`. `POST /newsletter/unsubscribe` suppresses the address
 in Courier's `newsletter` group when `MAIL_PROVIDER=courier`, otherwise adds a SendGrid
-global suppression. After changing a template or group:
+global suppression. A confirmed sign-up (`POST /newsletter/confirm`) lifts that group
+unsubscribe again (`mailer.NewsletterResubscribe` → Courier `POST
+/v1/suppressions/resubscribe`, APL-1010); bounces and complaints stay suppressed and are
+logged. After changing a template or group:
 
 ```bash
 HILLVIEW_COURIER_KEY=... go run ./scripts/courier-sync   # groups, then PUT + publish (COURIER_API_URL overrides the base)
