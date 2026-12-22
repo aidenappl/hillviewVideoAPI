@@ -1,4 +1,4 @@
-package mailer
+package courier
 
 import (
 	"encoding/json"
@@ -12,7 +12,7 @@ func TestCourierRESTBase(t *testing.T) {
 		"https://courier.appleby.cloud/compat/sendgrid": "https://courier.appleby.cloud",
 		"http://localhost:8113/compat/sendgrid/":        "http://localhost:8113",
 	} {
-		if got := courierRESTBase(in); got != want {
+		if got := RESTBase(in); got != want {
 			t.Errorf("%q → %q, want %q", in, got, want)
 		}
 	}
@@ -29,13 +29,13 @@ func TestCourierUnsubscribeSuppressesInNewsletterGroup(t *testing.T) {
 		w.WriteHeader(http.StatusCreated)
 	}))
 	defer srv.Close()
-	if err := courierUnsubscribe(srv.URL, "crr_live_k", "sam@example.org"); err != nil {
+	if err := Unsubscribe(srv.URL, "crr_live_k", "sam@example.org"); err != nil {
 		t.Fatal(err)
 	}
 	if got["email"] != "sam@example.org" || got["group"] != "newsletter" || got["reason"] != "unsubscribe" {
 		t.Fatalf("body %v", got)
 	}
-	if err := courierUnsubscribe(srv.URL, "wrong", "sam@example.org"); err == nil {
+	if err := Unsubscribe(srv.URL, "wrong", "sam@example.org"); err == nil {
 		t.Fatal("want error on non-201")
 	}
 }
