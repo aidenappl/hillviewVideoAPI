@@ -73,6 +73,25 @@ dev check    # gofmt -w -s . && go vet ./... && go test ./...
 | `COURIER_SENDGRID_URL` | no | Courier SendGrid-compat base, default `https://courier.appleby.cloud/compat/sendgrid` |
 | `HILLVIEW_COURIER_KEY` | with courier/both | Courier app `hillview` key (env or Keyring) |
 
+**Email templates live in this repo** (`mailer/courier/templates/`), because SendGrid's copies
+can't be imported (the SendGrid key is dead). Each is published in Courier under its SendGrid
+id as the slug, so `/compat/sendgrid` resolves `template_id` unchanged:
+`d-d9c9c4be63c74755b3512084c96e5da6`, the newsletter sign-up (`title`, `body` as raw HTML
+with newlines kept, `action_button_url`, `email`), in Courier unsubscribe group `newsletter`
+(Courier fills `{{unsubscribe}}` and List-Unsubscribe). Escape anything user-controlled put
+into `body` with `html.EscapeString`. `POST /newsletter/unsubscribe` suppresses the address
+in Courier's `newsletter` group when `MAIL_PROVIDER=courier`, otherwise adds a SendGrid
+global suppression. After changing a template or group:
+
+```bash
+HILLVIEW_COURIER_KEY=... go run ./scripts/courier-sync   # groups, then PUT + publish (COURIER_API_URL overrides the base)
+go run ./scripts/courier-sync -dry-run                   # no key, no calls
+```
+
+Cutover (orchestrator, stack 19): run courier-sync, flip Courier's `hillview` app to live, set
+`MAIL_PROVIDER=courier`, Deploy. Rollback: `MAIL_PROVIDER=sendgrid` (only useful once a
+working SendGrid key is back).
+
 Newsletter unsubscribe (`mailer/globalUnsubscribe.go`) still calls SendGrid's global suppressions API in every mode: Courier's compat layer only covers `/v3/mail/send`.
 | `PORT` | no | Listen port (default 8000; Lattice sets 8001–8005) |
 | `HEALTH_CHECK_URL` | yes | healthchecks.io ping URL, hit once a minute |

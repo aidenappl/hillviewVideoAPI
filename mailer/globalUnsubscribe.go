@@ -2,34 +2,38 @@ package mailer
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/hillview.tv/videoAPI/env"
+	"github.com/hillview.tv/videoAPI/mailer/courier"
 )
 
+var unsubscribeClient = &http.Client{Timeout: 15 * time.Second}
+
+// GlobalUnsubscribe stops newsletter mail to email. With MAIL_PROVIDER=courier it suppresses
+// the address in Courier's newsletter group; otherwise (sendgrid, both) it adds a SendGrid
+// global suppression, as before.
 func GlobalUnsubscribe(email string) error {
-	// create a new request
-	req, err := http.NewRequest(http.MethodPost, "https://api.sendgrid.com/v3/asm/suppressions/global", bytes.NewBuffer([]byte(`{"recipient_emails": ["`+email+`"]}`)))
+	if env.MailProvider == "courier" {
+		return courier.Unsubscribe(courier.RESTBase(env.CourierSendGridURL), env.CourierKey, email)
+	}
+	raw, _ := json.Marshal(map[string][]string{"recipient_emails": {email}})
+	req, err := http.NewRequest(http.MethodPost, "https://api.sendgrid.com/v3/asm/suppressions/global", bytes.NewReader(raw))
 	if err != nil {
 		return err
 	}
-
-	// add the necessary headers
 	req.Header.Add("Authorization", "Bearer "+env.SendgridAPIKey)
 	req.Header.Add("Content-Type", "application/json")
-
-	// send the request
-	res, err := http.DefaultClient.Do(req)
+	res, err := unsubscribeClient.Do(req)
 	if err != nil {
 		return err
 	}
-
-	// check if the email was successfully unsubscribed
+	defer res.Body.Close()
 	if res.StatusCode != http.StatusCreated {
 		return fmt.Errorf("failed to unsubscribe email: %s", email)
 	}
-
-	// return nil if everything went well
 	return nil
 }
