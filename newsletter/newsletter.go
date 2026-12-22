@@ -1,6 +1,6 @@
 // Package newsletter is the public newsletter sign-up with double opt-in (APL-998):
 // POST /newsletter mails a signed, expiring confirm link and subscribes nothing; the address
-// is subscribed only when GET /newsletter/confirm?token=… is opened. Sign-ups are rate limited
+// is subscribed only when GET /newsletter/confirm?token=… is confirmed: GET shows a button, and only its POST subscribes. Sign-ups are rate limited
 // per IP and per address. It reads no environment: the router wires env, DB and mail in.
 package newsletter
 
@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"html/template"
 	"net"
 	"net/http"
 	"net/mail"
@@ -191,16 +192,62 @@ func (s *Service) HandleSignup(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
-// HandleConfirm is GET /newsletter/confirm?token=: subscribes the address, then redirects to
-// DoneURL. Opening it twice is harmless.
-func (s *Service) HandleConfirm(w http.ResponseWriter, r *http.Request) {
-	email, err := s.Signer.Verify(r.URL.Query().Get("token"))
+var pageTmpl = template.Must(template.New("p").Parse(`<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>{{.Title}}</title>
+<style>body{margin:0;background:#f2f2f2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#1a1a1a}
+main{max-width:440px;margin:64px auto;background:#fff;border-radius:10px;padding:32px}h1{font-size:22px;margin:0 0 12px}
+p{line-height:1.5}button{background:#e03131;color:#fff;border:0;border-radius:8px;padding:12px 24px;font-size:15px;font-weight:600;cursor:pointer}</style>
+</head><body><main><h1>{{.Title}}</h1><p>{{.Text}}</p>
+{{if .Token}}<form method="post" action="{{.Action}}"><input type="hidden" name="token" value="{{.Token}}"><button type="submit">Confirm subscription</button></form>{{end}}
+</main></body></html>`))
+
+type page struct{ Title, Text, Token, Action string }
+
+func render(w http.ResponseWriter, code int, p page) {
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+	h.Set("Cache-Control", "no-store")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(code)
+	_ = pageTmpl.Execute(w, p)
+}
+
+func badLink(w http.ResponseWriter, err error) {
+	text := "This confirmation link isn't valid. Sign up again to get a new one."
+	if errors.Is(err, ErrExpiredToken) {
+		text = "This confirmation link has expired. Sign up again to get a new one."
+	}
+	render(w, http.StatusBadRequest, page{Title: "Link not valid", Text: text})
+}
+
+// HandleConfirmPage is GET /newsletter/confirm?token=: it only checks the token and shows a
+// button that POSTs it. Link scanners (Safe Links, Gmail/Apple prefetch) GET every link, so a
+// GET must never subscribe.
+func (s *Service) HandleConfirmPage(w http.ResponseWriter, r *http.Request) {
+	token := r.URL.Query().Get("token")
+	email, err := s.Signer.Verify(token)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		badLink(w, err)
+		return
+	}
+	render(w, http.StatusOK, page{Title: "Confirm your subscription",
+		Text: "Get HillviewTV notifications at " + email + "?", Token: token, Action: s.ConfirmURL})
+}
+
+// HandleConfirm is POST /newsletter/confirm (form field token): subscribes the address, sends
+// the welcome, then 303 to DoneURL. Posting twice is harmless.
+func (s *Service) HandleConfirm(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	email, err := s.Signer.Verify(r.PostFormValue("token"))
+	if err != nil {
+		badLink(w, err)
 		return
 	}
 	if err := s.Subscribe(email); err != nil {
-		writeErr(w, http.StatusInternalServerError, "failed to subscribe")
+		render(w, http.StatusInternalServerError, page{Title: "Something went wrong", Text: "We couldn't subscribe you. Please try the link again later."})
 		return
 	}
 	http.Redirect(w, r, s.DoneURL, http.StatusSeeOther)

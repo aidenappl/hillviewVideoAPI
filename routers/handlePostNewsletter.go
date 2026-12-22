@@ -13,7 +13,7 @@ import (
 )
 
 // Newsletter is the double opt-in sign-up (APL-998): POST /newsletter mails a confirm link,
-// GET /newsletter/confirm subscribes. Both templates go through the newsletter template and
+// GET /newsletter/confirm shows a button whose POST subscribes. Both templates go through the newsletter template and
 // Courier group.
 var Newsletter = func() *newsletter.Service {
 	s := newsletter.NewService(env.JWTSigningKey, env.PublicAPIURL+"/newsletter/confirm", env.NewsletterConfirmedURL)
@@ -61,6 +61,12 @@ var Newsletter = func() *newsletter.Service {
 
 func HandlePostNewsletter(w http.ResponseWriter, r *http.Request) { Newsletter.HandleSignup(w, r) }
 
+// HandleConfirmNewsletterPage is GET /newsletter/confirm: a page with a button, never a subscribe.
+func HandleConfirmNewsletterPage(w http.ResponseWriter, r *http.Request) {
+	Newsletter.HandleConfirmPage(w, r)
+}
+
+// HandleConfirmNewsletter is POST /newsletter/confirm: subscribes.
 func HandleConfirmNewsletter(w http.ResponseWriter, r *http.Request) {
 	Newsletter.HandleConfirm(w, r)
 }
