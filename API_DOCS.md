@@ -508,7 +508,7 @@ curl -X GET "https://api.example.com/video/v1.1/spotlight?limit=5&offset=0"
 
 #### `POST /video/v1.1/newsletter`
 
-Subscribe an email address to the HillviewTV newsletter.
+Start a double opt-in sign-up: mails a confirmation link and subscribes nothing yet.
 
 **Request Body:**
 
@@ -526,14 +526,29 @@ curl -X POST "https://api.example.com/video/v1.1/newsletter" \
 
 **Responses:**
 
-- `204 No Content` - Successfully subscribed
-- `400 Bad Request` - Invalid or missing email
-- `409 Conflict` - Email already subscribed
+- `202 Accepted` - Confirmation email sent
+- `400 Bad Request` - Invalid or missing email (a bare address only, no display name)
+- `429 Too Many Requests` - Over a limit (`Retry-After` set): 5 sign-ups per IP per hour, 1 confirmation per address per day
+- `502 Bad Gateway` - The confirmation email could not be sent
 
 **Notes:**
 
-- A confirmation email will be sent to the subscriber via SendGrid
-- Invalid email formats will be rejected
+- The address is subscribed only when the link is opened (see below). The link is signed and works for 7 days; nothing is stored until then, so unconfirmed sign-ups simply expire.
+- The client IP is `X-Real-IP` (set by the proxy), else the socket peer; `X-Forwarded-For` is ignored for limits.
+- Limits are in memory per replica and reset on restart.
+
+---
+
+### Confirm Newsletter Sign-up
+
+#### `GET /video/v1.1/newsletter/confirm?token=…`
+
+The link in the confirmation email. Subscribes the address (or re-subscribes an unsubscribed one), sends the welcome email, and redirects.
+
+**Responses:**
+
+- `303 See Other` - Subscribed; `Location` is `NEWSLETTER_CONFIRMED_URL` (default `https://hillview.tv/content?subscribed=1`)
+- `400 Bad Request` - Invalid or expired link
 
 ---
 
