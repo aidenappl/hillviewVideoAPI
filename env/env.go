@@ -16,7 +16,14 @@ var (
 	DatabaseDSN    = getEnvOrPanic("DATABASE_DSN")
 	JWTSigningKey  = getEnvOrPanic("JWT_SIGNING_KEY")
 	SendgridAPIKey = getEnvOrPanic("SENDGRID_API_KEY")
-	HealthCheckURL = getEnvOrPanic("HEALTH_CHECK_URL")
+
+	// Mail provider: sendgrid (default), courier, or both (SendGrid delivers,
+	// Courier gets a shadow copy). Courier is reached through its
+	// SendGrid-compatible API with the app key HILLVIEW_COURIER_KEY.
+	MailProvider       = getEnv("MAIL_PROVIDER", "sendgrid")
+	CourierSendGridURL = getEnv("COURIER_SENDGRID_URL", "https://courier.appleby.cloud/compat/sendgrid")
+	CourierKey         = getSecret("HILLVIEW_COURIER_KEY")
+	HealthCheckURL     = getEnvOrPanic("HEALTH_CHECK_URL")
 
 	// Content store: the Hillview OpenBucket instance (bucket hillview-content),
 	// served publicly at content.hillview.tv. Thumbnails are uploaded here and

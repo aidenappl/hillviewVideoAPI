@@ -22,8 +22,6 @@ type SendBasicMailRequest struct {
 
 func SendBasic(req SendBasicMailRequest) (*rest.Response, error) {
 
-	client := GetSendgridClient()
-
 	if req.FromEmail == "" || req.FromName == "" || req.ToEmail == "" || req.ToName == "" || req.Subject == "" {
 		return nil, fmt.Errorf("incorrectly formatted mailer request, please review")
 	}
@@ -47,7 +45,7 @@ func SendBasic(req SendBasicMailRequest) (*rest.Response, error) {
 	p.AddTos(to)
 	p.Headers = message.Headers
 	message.AddPersonalizations(p)
-	response, err := client.Send(message)
+	response, err := send(message)
 	if err != nil {
 		return nil, fmt.Errorf("failed to send message: %w", err)
 	}
