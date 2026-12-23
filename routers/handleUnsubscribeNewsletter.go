@@ -38,7 +38,7 @@ func HandleUnsubscribeNewsletter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// unsubscribe the email from sendgrid
+	// suppress the email in Courier's newsletter group
 	err = mailer.GlobalUnsubscribe(*body.Email)
 	if err != nil {
 		responder.ErrInternal(w, err)
