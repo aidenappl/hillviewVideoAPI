@@ -550,7 +550,7 @@ The link in the confirmation email. It **never subscribes**: link scanners (Outl
 
 #### `POST /video/v1.1/newsletter/confirm`
 
-Form field `token` (`application/x-www-form-urlencoded`; a token in the query string is ignored). Subscribes the address (or re-subscribes an unsubscribed one), sends the welcome email, and redirects. With `MAIL_PROVIDER=courier` it also lifts an earlier unsubscribe in Courier's `newsletter` group (`POST /v1/suppressions/resubscribe`), so the welcome and later newsletters aren't suppressed; a bounce or complaint stays suppressed and is only logged.
+Form field `token` (`application/x-www-form-urlencoded`; a token in the query string is ignored). Subscribes the address (or re-subscribes an unsubscribed one), sends the welcome email, and redirects. It also lifts an earlier unsubscribe in Courier's `newsletter` group (`POST /v1/suppressions/resubscribe`), so the welcome and later newsletters aren't suppressed; a bounce or complaint stays suppressed and is only logged.
 
 - `303 See Other` - Subscribed; `Location` is `NEWSLETTER_CONFIRMED_URL` (default `https://hillview.tv/content?subscribed=1`)
 - `400 Bad Request` - Error page: invalid or expired token
@@ -582,7 +582,7 @@ curl -X POST "https://api.example.com/video/v1.1/newsletter/unsubscribe" \
 - `201 Created` - Successfully unsubscribed
 - `400 Bad Request` - Missing email
 - `409 Conflict` - Email not found or already unsubscribed
-- `500 Internal Server Error` - Failed to unsubscribe from SendGrid
+- `500 Internal Server Error` - Failed to suppress the address in Courier's `newsletter` group
 
 ---
 

@@ -12,15 +12,13 @@ import (
 )
 
 var (
-	Port           = getEnv("PORT", "8000")
-	DatabaseDSN    = getEnvOrPanic("DATABASE_DSN")
-	JWTSigningKey  = getEnvOrPanic("JWT_SIGNING_KEY")
-	SendgridAPIKey = getEnvOrPanic("SENDGRID_API_KEY")
+	Port          = getEnv("PORT", "8000")
+	DatabaseDSN   = getEnvOrPanic("DATABASE_DSN")
+	JWTSigningKey = getEnvOrPanic("JWT_SIGNING_KEY")
 
-	// Mail provider: sendgrid (default), courier, or both (SendGrid delivers,
-	// Courier gets a shadow copy). Courier is reached through its
-	// SendGrid-compatible API with the app key HILLVIEW_COURIER_KEY.
-	MailProvider       = getEnv("MAIL_PROVIDER", "sendgrid")
+	// Mail goes through Courier only (SendGrid retired 2026-12-23, APL-1084), over its
+	// SendGrid-compatible API with the app key HILLVIEW_COURIER_KEY. SENDGRID_API_KEY and
+	// MAIL_PROVIDER are no longer read (still set on the stack until removed: harmless).
 	CourierSendGridURL = getEnv("COURIER_SENDGRID_URL", "https://courier.appleby.cloud/compat/sendgrid")
 	CourierKey         = getSecret("HILLVIEW_COURIER_KEY")
 	HealthCheckURL     = getEnvOrPanic("HEALTH_CHECK_URL")

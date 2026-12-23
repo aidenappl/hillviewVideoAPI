@@ -13,7 +13,7 @@ Served at `https://api.hillview.tv/video/v1.1` (NPM path routing on the shared `
 - `github.com/gorilla/handlers` for CORS — a legacy deviation from the estate standard (`rs/cors`); leave it unless doing a deliberate migration
 - `github.com/aidenappl/go-monitor` **v0.0.11** — telemetry to Monitor zone `hillview` (§6)
 - `github.com/aidenappl/go-keyring` v1.1.0 — optional secrets from Keyring (§4)
-- Also: AWS SDK v1 as the S3 client for the content store (OpenBucket, `CONTENT_S3_*`), Mux Video API (`mux/`, plain `net/http`, no SDK), SendGrid, golang-jwt v5
+- Also: AWS SDK v1 as the S3 client for the content store (OpenBucket, `CONTENT_S3_*`), Mux Video API (`mux/`, plain `net/http`, no SDK), Courier (mail, through its SendGrid-compatible API; SendGrid retired 2026-12-23), golang-jwt v5
 
 ## 3. Project structure
 
@@ -30,7 +30,7 @@ hillviewVideoAPI/
   migrations/            # hand-written SQL for hillviewtv, applied with `go run ./tools/migrate [-apply] migrations/<file>.sql` (reads DATABASE_DSN, prints host/db only, dry run by default). the hillviewtv database host is `hillviewdb.onprem.appleby.cloud`; `db.hillview.tv` (in older `.env` files) does not accept connections. `2026-10-18-mux.sql` was applied 2026-10-18
   downloads/             # download redirect targets: presigned content-store URL (content.hillview.tv objects) or Mux ?download=. No env/DB deps; unit-tested
   jwt/                   # Hillview JWT
-  mailer/                # SendGrid
+  mailer/                # mail through Courier only (courier/: compat send, templates, newsletter group, courier-sync)
   middleware/            # request id, logging, headers, auth
   query/                 # squirrel queries
   responder/             # JSON responses; `SendError(w, status, msg, err)` records the cause for Monitor
@@ -69,10 +69,16 @@ dev check    # gofmt -w -s . && go vet ./... && go test ./...
 | `KEYRING_URL / KEYRING_ACCESS_KEY_ID / KEYRING_SECRET_ACCESS_KEY` | no | Keyring token `hillview-video-api`. `env` loads every secret granted to it once at startup (5s timeout); `getSecret` values prefer the environment, then Keyring. Unset or unreachable = environment only; `KEYRING_SOURCE=env` disables Keyring (tests) |
 | `PUBLIC_API_URL` | no | This API's public base url (default `https://api.hillview.tv/video/v1.1`); Mux fetches edited captions from `{PUBLIC_API_URL}/captions/{uuid}/en.vtt` |
 | `NEWSLETTER_CONFIRMED_URL` | no | Where a newsletter confirm link redirects after subscribing (default `https://hillview.tv/content?subscribed=1`). Confirm links are `{PUBLIC_API_URL}/newsletter/confirm`, signed with a key derived from `JWT_SIGNING_KEY` (package `newsletter`, APL-998) |
-| `SENDGRID_API_KEY` | yes | Newsletter mail |
-| `MAIL_PROVIDER` | no | `sendgrid` (default), `courier`, or `both` (SendGrid delivers, Courier gets a shadow copy; see `mailer/sendridClient.go`) |
-| `COURIER_SENDGRID_URL` | no | Courier SendGrid-compat base, default `https://courier.appleby.cloud/compat/sendgrid` |
-| `HILLVIEW_COURIER_KEY` | with courier/both | Courier app `hillview` key (env or Keyring) |
+| `COURIER_SENDGRID_URL` | no | Courier SendGrid-compat base, default `https://courier.appleby.cloud/compat/sendgrid`; its origin is also the REST base for the newsletter group suppressions |
+| `HILLVIEW_COURIER_KEY` | for mail | Courier app `hillview` key (env or Keyring); unset = sends and unsubscribes are refused (401) |
+
+**Mail is Courier only.** SendGrid was retired on 2026-12-23 (APL-1084): its key already
+returned 401, so the sendgrid-go client, SendGrid's global-suppression call, `MAIL_PROVIDER`
+and `SENDGRID_API_KEY` are gone (still set on stack 19 until removed; nothing reads them).
+`mailer.SendTemplate` → `courier.SendTemplate` (`mailer/courier/compat.go`) POSTs the same
+SendGrid v3 body as before (byte-for-byte, `compat_test.go`) to
+`{COURIER_SENDGRID_URL}/v3/mail/send`, 30 s timeout. A non-2xx answer is returned and logged,
+not an error, as with sendgrid-go.
 
 **Email templates live in this repo** (`mailer/courier/templates/`), because SendGrid's copies
 can't be imported (the SendGrid key is dead). Each is published in Courier under its SendGrid
@@ -81,8 +87,8 @@ id as the slug, so `/compat/sendgrid` resolves `template_id` unchanged:
 with newlines kept, `action_button_url`, `email`), in Courier unsubscribe group `newsletter`
 (Courier fills `{{unsubscribe}}` and List-Unsubscribe). Escape anything user-controlled put
 into `body` with `html.EscapeString`. `POST /newsletter/unsubscribe` suppresses the address
-in Courier's `newsletter` group when `MAIL_PROVIDER=courier`, otherwise adds a SendGrid
-global suppression. A confirmed sign-up (`POST /newsletter/confirm`) lifts that group
+in Courier's `newsletter` group (`mailer.GlobalUnsubscribe` in `mailer/newsletter.go` →
+Courier `POST /v1/suppressions`). A confirmed sign-up (`POST /newsletter/confirm`) lifts that group
 unsubscribe again (`mailer.NewsletterResubscribe` → Courier `POST
 /v1/suppressions/resubscribe`, APL-1010); bounces and complaints stay suppressed and are
 logged. After changing a template or group:
@@ -92,11 +98,7 @@ HILLVIEW_COURIER_KEY=... go run ./scripts/courier-sync   # groups, then PUT + pu
 go run ./scripts/courier-sync -dry-run                   # no key, no calls
 ```
 
-Cutover (orchestrator, stack 19): run courier-sync, flip Courier's `hillview` app to live, set
-`MAIL_PROVIDER=courier`, Deploy. Rollback: `MAIL_PROVIDER=sendgrid` (only useful once a
-working SendGrid key is back).
-
-Newsletter unsubscribe (`mailer/globalUnsubscribe.go`) still calls SendGrid's global suppressions API in every mode: Courier's compat layer only covers `/v3/mail/send`.
+Cutover to Courier was 2026-12-22 (stack 19); there is no SendGrid fallback any more.
 | `PORT` | no | Listen port (default 8000; Lattice sets 8001–8005) |
 | `HEALTH_CHECK_URL` | yes | healthchecks.io ping URL, hit once a minute |
 | `MONITOR_INGEST_URL` | no | Monitor ingest, `https://hillview-monitor-api.appleby.cloud/v1/events`. Unset = no telemetry |
