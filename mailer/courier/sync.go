@@ -1,6 +1,6 @@
-// Package courier holds the email templates and unsubscribe groups Hillview keeps in Courier,
-// and Sync, which puts them there. It reads no environment, so courier-sync runs without the
-// API's config.
+// Package courier talks to Courier: Send (POST /v1/send with the org template `generic`),
+// the newsletter group's suppressions, and Sync, which puts the unsubscribe groups there. It
+// reads no environment, so courier-sync runs without the API's config.
 package courier
 
 import (
@@ -20,44 +20,17 @@ type CourierGroup struct {
 	Slug, Name, Kind, Description string
 }
 
-// CourierTemplate is one template courier-sync puts into Courier. Slug is the SendGrid
-// template id the code sends (a valid Courier slug), so Courier's /compat/sendgrid resolves
-// template_id unchanged. Group, if set, is the unsubscribe group: Courier adds the
-// List-Unsubscribe header and fills {{unsubscribe}}.
-type CourierTemplate struct {
-	Slug, Name, Subject, HTML, Group string
-}
-
-// Sync puts every group and template into Courier's app (the key's) and publishes each
-// template: PUT /v1/groups/{slug}, PUT /v1/templates/{slug}, POST /v1/templates/{slug}/publish.
-// It returns template slug → published version.
-func Sync(ctx context.Context, baseURL, key string) (map[string]int, error) {
+// Sync puts every unsubscribe group into Courier's app (the key's): PUT /v1/groups/{slug}.
+// Templates aren't synced: every email sends the org template `generic` (GenericTemplate).
+func Sync(ctx context.Context, baseURL, key string) error {
 	c := &courierREST{base: strings.TrimRight(baseURL, "/"), key: key, http: &http.Client{Timeout: 30 * time.Second}}
-	out := map[string]int{}
 	for _, g := range CourierGroups {
 		body := map[string]string{"name": g.Name, "kind": g.Kind, "description": g.Description}
 		if err := c.do(ctx, http.MethodPut, "/v1/groups/"+url.PathEscape(g.Slug), body, nil); err != nil {
-			return out, fmt.Errorf("group %s: %w", g.Slug, err)
+			return fmt.Errorf("group %s: %w", g.Slug, err)
 		}
 	}
-	for _, t := range CourierTemplates {
-		path := "/v1/templates/" + url.PathEscape(t.Slug)
-		draft := map[string]any{"name": t.Name, "subject": t.Subject, "html": t.HTML, "text": ""}
-		if t.Group != "" {
-			draft["group"] = t.Group
-		}
-		if err := c.do(ctx, http.MethodPut, path, draft, nil); err != nil {
-			return out, fmt.Errorf("template %s: %w", t.Slug, err)
-		}
-		var pub struct {
-			Version int `json:"version"`
-		}
-		if err := c.do(ctx, http.MethodPost, path+"/publish", nil, &pub); err != nil {
-			return out, fmt.Errorf("publish %s: %w", t.Slug, err)
-		}
-		out[t.Slug] = pub.Version
-	}
-	return out, nil
+	return nil
 }
 
 type courierREST struct {
