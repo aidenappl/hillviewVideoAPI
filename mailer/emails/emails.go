@@ -61,7 +61,7 @@ func NewsletterWelcome(to string) Email {
 		To:         to,
 		Group:      courier.NewsletterGroup,
 		Preheader:  "We'll email you when new HillviewTV playlists go up.",
-		Title:      "You're on the list",
+		Title:      "You’re on the list", // typographic apostrophe: Courier HTML-escapes the subject (a plain ' arrives as &apos;)
 		Body:       "<p>Thanks for subscribing. We'll email you when we post new playlists, starting with MPCSD Drama productions.</p>",
 		ButtonText: "Watch HillviewTV",
 		ButtonURL:  "https://hillview.tv/content",
