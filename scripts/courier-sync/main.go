@@ -1,5 +1,6 @@
-// courier-sync puts Video's email templates into Courier and publishes them
-// (courier.Sync). Run it after changing mailer/templates:
+// courier-sync puts Video's unsubscribe groups into Courier (courier.Sync). Templates
+// aren't synced: every email sends the hillview org's template `generic`. Run it after
+// changing courier.CourierGroups:
 //
 //	HILLVIEW_COURIER_KEY=... go run ./scripts/courier-sync
 //	go run ./scripts/courier-sync -dry-run    # list only, no key needed
@@ -26,9 +27,6 @@ func main() {
 		for _, g := range courier.CourierGroups {
 			fmt.Printf("group %s (%s)\n", g.Slug, g.Kind)
 		}
-		for _, t := range courier.CourierTemplates {
-			fmt.Printf("template %s (%q) group %q, %d bytes of HTML\n", t.Slug, t.Name, t.Group, len(t.HTML))
-		}
 		return
 	}
 	base := os.Getenv("COURIER_API_URL")
@@ -42,12 +40,9 @@ func main() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	res, err := courier.Sync(ctx, base, key)
-	for slug, v := range res {
-		fmt.Printf("template %s published version %d\n", slug, v)
-	}
-	if err != nil {
+	if err := courier.Sync(ctx, base, key); err != nil {
 		fmt.Fprintln(os.Stderr, "sync failed:", err)
 		os.Exit(1)
 	}
+	fmt.Printf("%d groups synced\n", len(courier.CourierGroups))
 }

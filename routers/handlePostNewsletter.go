@@ -7,31 +7,18 @@ import (
 	"github.com/hillview.tv/videoAPI/db"
 	"github.com/hillview.tv/videoAPI/env"
 	"github.com/hillview.tv/videoAPI/mailer"
-	"github.com/hillview.tv/videoAPI/mailer/courier"
+	"github.com/hillview.tv/videoAPI/mailer/emails"
 	"github.com/hillview.tv/videoAPI/newsletter"
 	"github.com/hillview.tv/videoAPI/query"
 )
 
 // Newsletter is the double opt-in sign-up (APL-998): POST /newsletter mails a confirm link,
-// GET /newsletter/confirm shows a button whose POST subscribes. Both templates go through the newsletter template and
-// Courier group.
+// GET /newsletter/confirm shows a button whose POST subscribes. Both are Courier's org template `generic` (package
+// emails); the confirm is transactional, the welcome is in the newsletter group.
 var Newsletter = func() *newsletter.Service {
 	s := newsletter.NewService(env.JWTSigningKey, env.PublicAPIURL+"/newsletter/confirm", env.NewsletterConfirmedURL)
 	s.SendConfirm = func(email, link string) error {
-		_, err := mailer.SendTemplate(mailer.SendTemplateRequest{
-			TemplateID: courier.NewsletterTemplateID,
-			FromEmail:  "notifications@hillview.tv",
-			FromName:   "HillviewTV Notifications",
-			ToName:     email,
-			ToEmail:    email,
-			DynamicData: map[string]interface{}{
-				"title":              "Confirm your subscription",
-				"body":               "Hello!\n\nSomeone (hopefully you) asked to get HillviewTV notifications at this address. Confirm below to start receiving them.\n\nIf this wasn't you, ignore this email: you won't be subscribed. The link works for 7 days.",
-				"action_button_url":  link,
-				"action_button_text": "Confirm subscription",
-				"email":              email,
-			},
-		})
+		_, err := mailer.Send(emails.NewsletterConfirm(email, link))
 		return err
 	}
 	s.Subscribe = func(email string) error {
@@ -45,19 +32,7 @@ var Newsletter = func() *newsletter.Service {
 		} else if still != "" {
 			log.Println("newsletter: address still suppressed in Courier:", still)
 		}
-		_, err := mailer.SendTemplate(mailer.SendTemplateRequest{
-			TemplateID: courier.NewsletterTemplateID,
-			FromEmail:  "notifications@hillview.tv",
-			FromName:   "HillviewTV Notifications",
-			ToName:     email,
-			ToEmail:    email,
-			DynamicData: map[string]interface{}{
-				"title":             "You're On The List!",
-				"body":              "Hello!\n\nYou've successfully signed up for HillviewTV notifications. For now, we're only notifying you when we upload new playlists for MPCSD Drama Productions, but we'll give you more controls for additional curation in the future!\n\nYou can unsubscribe any time at the link at the bottom of this and any other HillviewTV newsletter email.\n\nThanks and enjoy the content!",
-				"action_button_url": "https://hillview.tv/content",
-				"email":             email,
-			},
-		})
+		_, err := mailer.Send(emails.NewsletterWelcome(email))
 		if err != nil {
 			log.Println("newsletter: welcome email failed:", err)
 		}

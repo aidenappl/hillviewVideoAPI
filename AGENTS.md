@@ -13,7 +13,7 @@ Served at `https://api.hillview.tv/video/v1.1` (NPM path routing on the shared `
 - `github.com/gorilla/handlers` for CORS — a legacy deviation from the estate standard (`rs/cors`); leave it unless doing a deliberate migration
 - `github.com/aidenappl/go-monitor` **v0.0.11** — telemetry to Monitor zone `hillview` (§6)
 - `github.com/aidenappl/go-keyring` v1.1.0 — optional secrets from Keyring (§4)
-- Also: AWS SDK v1 as the S3 client for the content store (OpenBucket, `CONTENT_S3_*`), Mux Video API (`mux/`, plain `net/http`, no SDK), Courier (mail, through its SendGrid-compatible API; SendGrid retired 2026-12-23), golang-jwt v5
+- Also: AWS SDK v1 as the S3 client for the content store (OpenBucket, `CONTENT_S3_*`), Mux Video API (`mux/`, plain `net/http`, no SDK), Courier (mail, `/v1/send` with the org template `generic`; SendGrid retired 2026-12-23), golang-jwt v5
 
 ## 3. Project structure
 
@@ -30,7 +30,7 @@ hillviewVideoAPI/
   migrations/            # hand-written SQL for hillviewtv, applied with `go run ./tools/migrate [-apply] migrations/<file>.sql` (reads DATABASE_DSN, prints host/db only, dry run by default). the hillviewtv database host is `hillviewdb.onprem.appleby.cloud`; `db.hillview.tv` (in older `.env` files) does not accept connections. `2026-10-18-mux.sql` was applied 2026-10-18
   downloads/             # download redirect targets: presigned content-store URL (content.hillview.tv objects) or Mux ?download=. No env/DB deps; unit-tested
   jwt/                   # Hillview JWT
-  mailer/                # mail through Courier only (courier/: compat send, templates, newsletter group, courier-sync)
+  mailer/                # mail through Courier only (courier/: /v1/send, newsletter group, courier-sync; emails/: every email's content and brand)
   middleware/            # request id, logging, headers, auth
   query/                 # squirrel queries
   responder/             # JSON responses; `SendError(w, status, msg, err)` records the cause for Monitor
@@ -69,32 +69,45 @@ dev check    # gofmt -w -s . && go vet ./... && go test ./...
 | `KEYRING_URL / KEYRING_ACCESS_KEY_ID / KEYRING_SECRET_ACCESS_KEY` | no | Keyring token `hillview-video-api`. `env` loads every secret granted to it once at startup (5s timeout); `getSecret` values prefer the environment, then Keyring. Unset or unreachable = environment only; `KEYRING_SOURCE=env` disables Keyring (tests) |
 | `PUBLIC_API_URL` | no | This API's public base url (default `https://api.hillview.tv/video/v1.1`); Mux fetches edited captions from `{PUBLIC_API_URL}/captions/{uuid}/en.vtt` |
 | `NEWSLETTER_CONFIRMED_URL` | no | Where a newsletter confirm link redirects after subscribing (default `https://hillview.tv/content?subscribed=1`). Confirm links are `{PUBLIC_API_URL}/newsletter/confirm`, signed with a key derived from `JWT_SIGNING_KEY` (package `newsletter`, APL-998) |
-| `COURIER_SENDGRID_URL` | no | Courier SendGrid-compat base, default `https://courier.appleby.cloud/compat/sendgrid`; its origin is also the REST base for the newsletter group suppressions |
+| `COURIER_SENDGRID_URL` | no | Courier SendGrid-compat base, default `https://courier.appleby.cloud/compat/sendgrid`; its origin is the REST base for sends (`/v1/send`) and the newsletter group suppressions |
 | `HILLVIEW_COURIER_KEY` | for mail | Courier app `hillview` key (env or Keyring); unset = sends and unsubscribes are refused (401) |
 
 **Mail is Courier only.** SendGrid was retired on 2026-12-23 (APL-1084): its key already
 returned 401, so the sendgrid-go client, SendGrid's global-suppression call, `MAIL_PROVIDER`
 and `SENDGRID_API_KEY` are gone (still set on stack 19 until removed; nothing reads them).
-`mailer.SendTemplate` → `courier.SendTemplate` (`mailer/courier/compat.go`) POSTs the same
-SendGrid v3 body as before (byte-for-byte, `compat_test.go`) to
-`{COURIER_SENDGRID_URL}/v3/mail/send`, 30 s timeout. A non-2xx answer is returned and logged,
-not an error, as with sendgrid-go.
+Every email is the hillview org's Courier template **`generic`** (courier-api
+`starters/generic`, README lists its variables), sent natively: `mailer.Send(emails.X(...))`
+→ `courier.Send` POSTs `{from, from_name, to, template: "generic", group, data}` to
+`{Courier root}/v1/send` (the root is `COURIER_SENDGRID_URL` minus `/compat/sendgrid`), 30 s
+timeout. A non-2xx answer is returned and logged, not an error. The app has no template of
+that slug, so Courier resolves the org's.
 
-**Email templates live in this repo** (`mailer/courier/templates/`), because SendGrid's copies
-can't be imported (the SendGrid key is dead). Each is published in Courier under its SendGrid
-id as the slug, so `/compat/sendgrid` resolves `template_id` unchanged:
-`d-d9c9c4be63c74755b3512084c96e5da6`, the newsletter sign-up (`title`, `body` as raw HTML
-with newlines kept, `action_button_url`, `email`), in Courier unsubscribe group `newsletter`
-(Courier fills `{{unsubscribe}}` and List-Unsubscribe). Escape anything user-controlled put
-into `body` with `html.EscapeString`. `POST /newsletter/unsubscribe` suppresses the address
+**Package `mailer/emails`** (no env) holds every email's content and the brand:
+`emails.Brand` adds the HillviewTV logo (`hillview.tv/assets/favicons/apple-touch-icon.png`,
+48 px), name and colours (blue from the sun mark; `dark_brand_color` for dark mode);
+`emails.Build` makes the send body from an `Email` (title, optional subtitle, body as HTML
+paragraphs, one button, preheader, group, `hide_unsubscribe`). Escape anything a user typed
+with `html.EscapeString`. The emails:
+
+| Email | Group | Notes |
+|---|---|---|
+| `NewsletterConfirm` | none (transactional) | double opt-in link, 7 days; `hide_unsubscribe` |
+| `NewsletterWelcome` | `newsletter` (bulk) | after confirming; Courier adds List-Unsubscribe and the footer link |
+
+`go test ./mailer/emails` checks each through a fake Courier;
+`HV_VARIANTS_DIR=<dir> go test ./mailer/emails` also writes each captured body as
+`tv-<name>.json` for test sends. The old SendGrid-id templates (`d-d9c9…`) stay in Courier
+but are no longer sent or synced.
+
+`POST /newsletter/unsubscribe` suppresses the address
 in Courier's `newsletter` group (`mailer.GlobalUnsubscribe` in `mailer/newsletter.go` →
 Courier `POST /v1/suppressions`). A confirmed sign-up (`POST /newsletter/confirm`) lifts that group
 unsubscribe again (`mailer.NewsletterResubscribe` → Courier `POST
 /v1/suppressions/resubscribe`, APL-1010); bounces and complaints stay suppressed and are
-logged. After changing a template or group:
+logged. After changing a group:
 
 ```bash
-HILLVIEW_COURIER_KEY=... go run ./scripts/courier-sync   # groups, then PUT + publish (COURIER_API_URL overrides the base)
+HILLVIEW_COURIER_KEY=... go run ./scripts/courier-sync   # PUT every group (COURIER_API_URL overrides the base)
 go run ./scripts/courier-sync -dry-run                   # no key, no calls
 ```
 
